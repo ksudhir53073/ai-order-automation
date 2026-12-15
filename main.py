@@ -1,23 +1,37 @@
+import os
+import urllib.request
+import json
 from fastapi import FastAPI
 
 app = FastAPI()
 
-orders = {
-    "101": {"item": "Smart Watch", "amount": 6000, "status": "Shipped - Kal pahunch jayega"},
-    "102": {"item": "Earbuds", "amount": 2500, "status": "Delivered"}
-}
+SUPABASE_URL = "https:/toaasvzizalqcsyylimf.supabase.co"
+SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "")
 
 @app.get("/check-order")
-def check_order(order_id: str):
-    order = orders.get(order_id)
-    if not order:
-        return {"message": "Order ID nahi mila. Kripya sahi number dein."}
+def check_order(order_id: int):
+    url = f"{SUPABASE_URL}/rest/v1/orders?order_id=eq.{order_id}&select=*"
+    req = urllib.request.Request(url)
+    req.add_header("apikey", SUPABASE_KEY)
+    req.add_header("Authorization", f"Bearer {SUPABASE_KEY}")
     
-    discount = 500 if order["amount"] >= 5000 else 0
-    return {
-        "order_id": order_id,
-        "item": order["item"],
-        "status": order["status"],
-        "special_discount": f"Rs. {discount} cashback eligible"
-    }
-  
+    try:
+        with urllib.request.urlopen(req) as response:
+            data = json.loads(response.read().decode())
+            if not data:
+                return {"status": "Not Found", "message": f"Order ID {order_id} database mein nahi mila."}
+            
+            order = data[0]
+            qty = order.get("quantity", 1)
+            offer = "₹500 Cashback Eligible!" if qty >= 2 else "No Cashback (Buy 2+ items for ₹500 cashback)"
+            
+            return {
+                "order_id": order.get("order_id"),
+                "customer_name": order.get("customer_name"),
+                "item": order.get("item_name"),
+                "quantity": qty,
+                "status": order.get("status"),
+                "special_offer": offer
+            }
+    except Exception as e:
+        return {"error": str(e)}
